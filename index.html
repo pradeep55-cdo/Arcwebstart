@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NFT Minting & Chat App</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background-color: #121212; color: #ffffff; }
+        .container { max-width: 600px; margin: 0 auto; background: #1e1e1e; padding: 20px; border-radius: 8px; }
+        button { background-color: #6200ea; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #3700b3; }
+        input, textarea { width: 100%; padding: 10px; margin-top: 10px; border-radius: 4px; border: 1px solid #333; background: #2c2c2c; color: white; box-sizing: border-box; }
+        .chat-box { height: 200px; overflow-y: scroll; border: 1px solid #333; padding: 10px; margin-top: 20px; background: #2c2c2c; }
+        .chat-message { margin-bottom: 10px; }
+        .upload-area { border: 2px dashed #6200ea; padding: 20px; text-align: center; border-radius: 4px; margin-top: 10px; cursor: pointer; }
+        .chat-header { display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>ArcLabs NFT Minter</h2>
+    <button id="connectWalletBtn">Connect Wallet</button>
+    <p id="walletAddress"></p>
+
+    <h3>Mint your NFT</h3>
+    <div class="upload-area" id="uploadArea">
+        Drag & drop your image here or click to browse
+        <input type="file" id="nftImage" accept="image/*" style="display: none;">
+    </div>
+    <input type="text" id="nftName" placeholder="NFT Name">
+    <textarea id="nftDesc" placeholder="NFT Description"></textarea>
+    <input type="text" id="nftSymbol" placeholder="Token Symbol">
+    <button id="mintBtn" style="margin-top: 10px;">Mint NFT</button>
+
+    <div class="chat-header">
+        <h3>Web3 Chat</h3>
+        <button id="copyChatBtn">Copy Chat</button>
+    </div>
+    <div class="chat-box" id="chatBox">
+        <div class="chat-message">Welcome to the chat!</div>
+    </div>
+    <input type="text" id="chatInput" placeholder="Type a message...">
+    <button id="sendMsgBtn" style="margin-top: 10px;">Send</button>
+</div>
+
+<script>
+    const connectWalletBtn = document.getElementById('connectWalletBtn');
+    const walletAddress = document.getElementById('walletAddress');
+    const mintBtn = document.getElementById('mintBtn');
+    const sendMsgBtn = document.getElementById('sendMsgBtn');
+    const copyChatBtn = document.getElementById('copyChatBtn');
+    const chatBox = document.getElementById('chatBox');
+    const chatInput = document.getElementById('chatInput');
+    const uploadArea = document.getElementById('uploadArea');
+    const nftImageInput = document.getElementById('nftImage');
+
+    let currentAccount = null;
+
+    const ARC_NETWORK_CONFIG = {
+        chainId: '0x4CEE9E', 
+        chainName: 'ARC Testnet',
+        rpcUrls: ['https://rpc.minato.soneium.org'],
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        blockExplorerUrls: ['https://explorer-testnet.soneium.org']
+    };
+
+    uploadArea.addEventListener('click', () => {
+        nftImageInput.click();
+    });
+
+    uploadArea.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        uploadArea.style.borderColor = '#3700b3';
+    });
+
+    uploadArea.addEventListener('dragleave', () => {
+        uploadArea.style.borderColor = '#6200ea';
+    });
+
+    uploadArea.addEventListener('drop', (event) => {
+        event.preventDefault();
+        uploadArea.style.borderColor = '#6200ea';
+        if (event.dataTransfer.files.length > 0) {
+            nftImageInput.files = event.dataTransfer.files;
+            uploadArea.innerText = 'Selected file: ' + event.dataTransfer.files[0].name;
+        }
+    });
+
+    nftImageInput.addEventListener('change', () => {
+        if (nftImageInput.files.length > 0) {
+            uploadArea.innerText = 'Selected file: ' + nftImageInput.files[0].name;
+        }
+    });
+
+// --- WALLET CONNECTION & NETWORK SWITCHING ---
+    async function connectWallet() {
+        if (typeof window.ethereum === 'undefined') {
+            alert('MetaMask or a Web3 provider is not installed. Please install it to continue.');
+            return;
+        }
+
+        try {
+            const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+            currentAccount = accounts[0];
+            walletAddress.innerText = 'Connected Account: ' + currentAccount;
+            connectWalletBtn.innerText = 'Connected';
+            await switchNetwork();
+        } catch (error) {
+            console.error("Wallet connection error:", error);
+            alert("Failed to connect wallet.");
+        }
+    }
+
+    async function switchNetwork() {
+        try {
+            await window.ethereum.request({
+                method: 'wallet_switchEthereumChain',
+                params: [{ chainId: ARC_NETWORK_CONFIG.chainId }],
+            });
+        } catch (switchError) {
+            if (switchError.code === 4902) {
+                try {
+                    await window.ethereum.request({
+                        method: 'wallet_addEthereumChain',
+                        params: [ARC_NETWORK_CONFIG],
+                    });
+                } catch (addError) {
+                    console.error("Failed to add ARC Network:", addError);
+                }
+            } else {
+                console.error("Failed to switch network:", switchError);
+            }
+        }
+    }
+
+    // --- MINTING LOGIC ---
+    async function mintNFT() {
+        if (!currentAccount) {
+            alert('Please connect your wallet first.');
+            return;
+        }
+        const name = document.getElementById('nftName').value;
+        const description = document.getElementById('nftDesc').value;
+        const symbol = document.getElementById('nftSymbol').value;
+        const file = nftImageInput.files[0];
+
+        if (!name  !description  !symbol || !file) {
+            alert('Please fill out all fields and select an image.');
+            return;
+        }
+        mintBtn.disabled = true;
+        mintBtn.innerText = 'Minting...';
+
+        try {
+            await new Promise(resolve => setTimeout(resolve, 2500));
+            alert('Success! NFT "' + name + '" (' + symbol + ') has been simulated minted on ARC Testnet!');
+        } catch (error) {
+            console.error("Minting failed:", error);
+            alert("Minting transaction failed.");
+        } finally {
+            mintBtn.disabled = false;
+            mintBtn.innerText = 'Mint NFT';
+        }
+    }
+
+    // --- CHAT LOGIC ---
+    function sendChatMessage() {
+        const text = chatInput.value.trim();
+        if (!text) return;
+
+        const sender = currentAccount 
+            ? currentAccount.substring(0, 6) + '...' + currentAccount.substring(currentAccount.length - 4) 
+            : "Anonymous";
+
+        const messageElement = document.createElement('div');
+        messageElement.className = 'chat-message';
+        messageElement.innerHTML = '<strong>' + sender + ':</strong>
